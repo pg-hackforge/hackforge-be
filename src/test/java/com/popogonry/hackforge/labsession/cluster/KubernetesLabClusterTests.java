@@ -110,6 +110,8 @@ class KubernetesLabClusterTests {
 
 		// ADR 022. exec(TTY)로 /app의 sh에 붙는다. 15초 동안 입출력이 없어도 연결이 끊기지 않는다
 		try (LabShell shell = labCluster.openShell(SESSION)) {
+			// 프롬프트 전에 입력하면 TTY와 sh가 입력 줄을 두 번 보여 주거나 sh가 그 입력을 버린다
+			assertThat(readUntil(shell, "/app # ")).contains("/app # ");
 			shell.resize(120, 30);
 			assertThat(runInShell(shell, "echo \"$(pwd) $(stty size) hf-$((40+2))\"")).contains("/app 30 120 hf-42");
 			Thread.sleep(15_000);
@@ -219,16 +221,25 @@ class KubernetesLabClusterTests {
 				.securityContext(new V1SecurityContext().privileged(true)))));
 	}
 
-	/** 명령을 입력하고 끝 표시가 나올 때까지 출력을 읽는다 */
-	private static String runInShell(LabShell shell, String command) throws IOException {
+	/** 명령을 입력하고 그 명령이 낸 끝 표시가 나올 때까지 출력을 읽는다 */
+	private static String runInShell(LabShell shell, String command) throws IOException, InterruptedException {
 		String marker = "END" + System.nanoTime();
 		shell.input().write((command + "; echo " + marker + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
 		shell.input().flush();
+		// TTY가 되보여 주는 입력 줄에도 표시가 들어 있으므로 줄 처음에 나온 표시(echo의 출력)만 본다
+		return readUntil(shell, "\n" + marker);
+	}
+
+	/** {@code text}가 나올 때까지 최대 20초 읽는다. read()는 출력이 없으면 끝없이 기다려서 available()로 확인한다 */
+	private static String readUntil(LabShell shell, String text) throws IOException, InterruptedException {
 		StringBuilder out = new StringBuilder();
 		byte[] buffer = new byte[4096];
 		Instant deadline = Instant.now().plusSeconds(20);
-		// 입력 자체도 TTY가 다시 보여 주므로 표시가 두 번 나올 때까지 읽는다
-		while (out.indexOf(marker) == out.lastIndexOf(marker) && Instant.now().isBefore(deadline)) {
+		while (out.indexOf(text) < 0 && Instant.now().isBefore(deadline)) {
+			if (shell.output().available() == 0) {
+				Thread.sleep(20);
+				continue;
+			}
 			int n = shell.output().read(buffer);
 			if (n < 0) {
 				break;

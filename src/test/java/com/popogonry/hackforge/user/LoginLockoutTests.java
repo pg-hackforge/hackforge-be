@@ -92,8 +92,9 @@ class LoginLockoutTests {
 		failTimes(4);
 		login(apiClient, WRONG).andExpect(status().isTooManyRequests());
 
-		// 15분이 지난 상태
-		jdbcTemplate.update("update users set locked_until = now() - interval '1 second'");
+		// 15분이 지난 상태. 앱은 잠금 시각을 JVM 시계와 비교하므로 DB now()가 아니라 JVM 시계로 넣는다.
+		// DB now()로 넣으면 PC 시계가 DB(Docker VM)보다 1초 넘게 늦을 때 아직 잠긴 것으로 보여 실패한다
+		jdbcTemplate.update("update users set locked_until = ?", Timestamp.from(Instant.now().minusSeconds(1)));
 
 		failTimes(4);
 		login(apiClient, RIGHT).andExpect(status().isOk());

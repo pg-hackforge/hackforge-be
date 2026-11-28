@@ -353,7 +353,7 @@ class KubernetesLabCluster implements LabCluster {
 	 * sh는 stdin이 닫혀야(EOF) 끝난다. stdin 닫기는 exec 프로토콜 v5({@code v5.channel.k8s.io}, Kubernetes 1.30부터)에서만 Pod까지
 	 * 전해지고, v4로 붙으면 모든 스크립트가 timeout으로 끝난다. 스크립트 끝에 {@code exit}를 붙이면 안 된다. sh가 stdin 닫기 frame을
 	 * 받기 전에 끝나면 API server가 읽지 않은 데이터가 남은 연결을 닫으며 RST를 보내고, 그 사이 도착한 stdout과 exit code가 버려져
-	 * 연결 오류가 된다(hackforge-be #60, 개발 PC에서 exec 약 90번에 1번).
+	 * 연결 오류가 된다(hackforge-be #60, 개발 PC에서 exec 약 90번에 1번). exit code를 받은 뒤의 연결 오류는 {@link ExecExitCode}가 막는다.
 	 * 스크립트 안의 timeout이 먼저 끝내고, 그래도 끝나지 않으면 여기서 5초 더 기다린 뒤 끊는다
 	 */
 	@Override
@@ -364,6 +364,7 @@ class KubernetesLabCluster implements LabCluster {
 	/** stdout은 끝 {@code outputLimit} 바이트만 남긴다. stderr는 버린다(필요하면 스크립트가 {@code exec 2>&1}) */
 	private ScriptResult exec(long sessionId, String script, java.time.Duration timeout, int outputLimit) {
 		Process process;
+		ExecExitCode execExitCode = new ExecExitCode();
 		try {
 			process = new Exec(client.get())
 				.newExecutionBuilder(namespace(sessionId), POD_NAME,
@@ -372,7 +373,9 @@ class KubernetesLabCluster implements LabCluster {
 				.setStdout(true)
 				.setStderr(true)
 				.setTty(false)
+				.setOnUnhandledError(execExitCode)
 				.execute();
+			execExitCode.watch(process);
 		}
 		catch (ApiException ex) {
 			throw new LabClusterException(ex);
@@ -392,8 +395,8 @@ class KubernetesLabCluster implements LabCluster {
 				return new ScriptResult(-1, stdout.text(), true);
 			}
 			outReader.join(2000);
-			int exitCode = process.exitValue();
-			// client-java는 exec 연결이 끊기면 이 값을 준다. 스크립트 결과가 아니라 연결 오류다
+			int exitCode = execExitCode.value();
+			// client-java는 exit code를 받기 전에 exec 연결이 끊기면 이 값을 준다. 스크립트 결과가 아니라 연결 오류다
 			if (exitCode == EXEC_CONNECTION_FAILED) {
 				throw new UncheckedIOException(new IOException("exec 연결이 끊김"));
 			}
