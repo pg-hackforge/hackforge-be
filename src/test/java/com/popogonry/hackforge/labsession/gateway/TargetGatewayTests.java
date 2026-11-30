@@ -155,6 +155,48 @@ class TargetGatewayTests {
 		return id;
 	}
 
+	/** 브라우저가 iframe 안에서 페이지를 옮길 때 붙이는 Fetch Metadata 헤더를 달아 공격 대상 포트로 요청한다 */
+	HttpResponse<String> navigate(TestBrowser browser, String dest, String method, String path, String body)
+			throws Exception {
+		HttpRequest.Builder req = HttpRequest.newBuilder(URI.create("http://localhost:" + TARGET_PORT + path))
+			.header("Sec-Fetch-Dest", dest)
+			.header("Sec-Fetch-Mode", dest.equals("image") ? "no-cors" : "navigate")
+			.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+		if (body != null) {
+			req.header("Content-Type", "application/x-www-form-urlencoded");
+		}
+		return browser.http().send(req.build(), HttpResponse.BodyHandlers.ofString());
+	}
+
+	/** ADR 035. iframe 안의 페이지 이동만 세션의 현재 경로로 남고, 실습 화면이 조회한다 */
+	@Test
+	void iframeNavigationBecomesTargetLocation() throws Exception {
+		TestBrowser kim = login("kim");
+		long id = readySession("kim");
+		assertThat(kim.platform("GET", "/api/labs/" + id + "/target-location", null).statusCode()).isEqualTo(204);
+
+		navigate(kim, "iframe", "GET", "/memos/1?x=%2F", null);
+		navigate(kim, "iframe", "POST", "/memos/2/share", "user=lee");
+		// 새 탭 이동과 하위 요청은 남기지 않는다
+		navigate(kim, "document", "GET", "/new-tab", null);
+		navigate(kim, "image", "GET", "/logo.png", null);
+		target(kim, "GET", "/no-fetch-metadata", null);
+
+		HttpResponse<String> res = kim.platform("GET", "/api/labs/" + id + "/target-location", null);
+		assertThat(res.statusCode()).isEqualTo(200);
+		assertThat(res.body()).contains("\"path\":\"/memos/2/share\"").contains("\"at\":");
+	}
+
+	@Test
+	void targetLocationIsOnlyForOwner() throws Exception {
+		TestBrowser kim = login("kim");
+		long id = readySession("kim");
+		navigate(kim, "iframe", "GET", "/memos/1", null);
+		TestBrowser lee = login("lee");
+
+		assertThat(lee.platform("GET", "/api/labs/" + id + "/target-location", null).statusCode()).isEqualTo(404);
+	}
+
 	@Test
 	void forwardsPathQueryMethodBodyAndBrowserHost() throws Exception {
 		TestBrowser kim = login("kim");

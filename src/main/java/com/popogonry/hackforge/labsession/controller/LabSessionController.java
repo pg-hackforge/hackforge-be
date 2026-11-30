@@ -37,6 +37,7 @@ import com.popogonry.hackforge.labsession.dto.ResetLabRequest;
 import com.popogonry.hackforge.labsession.dto.ResetLabResponse;
 import com.popogonry.hackforge.labsession.dto.VerificationResponse;
 import com.popogonry.hackforge.labsession.dto.StartLabRequest;
+import com.popogonry.hackforge.labsession.dto.TargetLocationResponse;
 import com.popogonry.hackforge.labsession.service.ActivityTracker;
 import com.popogonry.hackforge.labsession.service.LabSessionService;
 import com.popogonry.hackforge.user.domain.User;
@@ -73,6 +74,14 @@ class LabSessionController {
 	ResponseEntity<LabSessionResponse> getCurrentLab(Authentication authentication) {
 		return labSessionService.findCurrentLab(userId(authentication))
 			.map(session -> ResponseEntity.ok(response(session)))
+			.orElseGet(() -> ResponseEntity.noContent().build());
+	}
+
+	/** 실습 화면 주소창의 현재 경로(ADR 035). 활동으로 집계하지 않는다 */
+	@GetMapping("/api/labs/{id}/target-location")
+	ResponseEntity<TargetLocationResponse> getTargetLocation(@PathVariable long id, Authentication authentication) {
+		return labSessionService.getTargetLocation(id, userId(authentication))
+			.map(location -> ResponseEntity.ok(TargetLocationResponse.from(location)))
 			.orElseGet(() -> ResponseEntity.noContent().build());
 	}
 

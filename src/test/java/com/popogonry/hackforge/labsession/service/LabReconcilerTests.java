@@ -56,6 +56,9 @@ class LabReconcilerTests {
 	@Autowired
 	ActivityTracker activityTracker;
 
+	@Autowired
+	TargetLocations targetLocations;
+
 	FakeLabCluster cluster;
 
 	MutableClock now;
@@ -248,12 +251,15 @@ class LabReconcilerTests {
 	void terminatingByUserEndsAsDeleted() {
 		long id = newSession(userId);
 		labReconciler.reconcileAll();
+		targetLocations.record(id, "/memos/1");
 		changeFromOutside(id, "TERMINATING", "USER");
 
 		labReconciler.reconcileAll();
 
 		assertThat(statusOf(id)).isEqualTo("DELETED");
 		assertThat(cluster.namespaceExists(id)).isFalse();
+		// 끝난 세션의 공격 대상 이동 기록은 지운다(ADR 035)
+		assertThat(targetLocations.latest(id)).isEmpty();
 	}
 
 	@Test

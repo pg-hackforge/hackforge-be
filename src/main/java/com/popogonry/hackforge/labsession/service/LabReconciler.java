@@ -66,6 +66,8 @@ public class LabReconciler {
 
 	private final TransactionTemplate transactionTemplate;
 
+	private final TargetLocations targetLocations;
+
 	public void reconcileAll() {
 		failStaleVerifications();
 		for (long id : labSessionRepository.findIdsByStatusNotIn(LabStatus.ENDED)) {
@@ -199,6 +201,7 @@ public class LabReconciler {
 		labCluster.deleteNamespace(id);
 		if (!labCluster.namespaceExists(id)) {
 			session.end(now);
+			targetLocations.forget(id);
 			return "namespace 삭제 완료";
 		}
 		return null;
