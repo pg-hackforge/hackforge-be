@@ -34,9 +34,9 @@ import lombok.extern.slf4j.Slf4j;
 final class TargetProxy {
 
 	static {
-		// JDK HttpClient는 Host 헤더를 직접 정하지 못하게 막는다. 브라우저의 Host를 그대로 넘기려고 이 헤더만 풀어 준다.
+		// JDK HttpClient는 Host, Connection 헤더를 직접 정하지 못하게 막는다. 브라우저의 Host를 그대로 넘기고 연결을 재사용하지 않으려고 이 둘만 풀어 준다.
 		// HttpClient가 처음 쓰이기 전에 정해야 반영된다
-		System.setProperty("jdk.httpclient.allowRestrictedHeaders", "host");
+		System.setProperty("jdk.httpclient.allowRestrictedHeaders", "host,connection");
 	}
 
 	/** 실습 표시 cookie. 값은 세션 id */
@@ -141,6 +141,10 @@ final class TargetProxy {
 		if (host != null) {
 			builder.header("Host", host);
 		}
+		// 요청마다 새 연결을 쓴다. port-forward는 Pod 안 앱이 쉬던 연결을 닫아도(Express·Apache 5초, gunicorn 2초) 그 사실을
+		// 전하지 않아서, 재사용한 연결로 보낸 요청이 응답 없이 끊긴다. JDK는 GET만 다시 보내서 몇 초 쉰 뒤의 POST(로그인, form
+		// 제출)가 502가 됐다. 응답을 받으면 HttpClient가 연결을 닫고, 터널이 그것을 보고 port-forward도 닫는다
+		builder.header("Connection", "close");
 		if (!cookies.isEmpty()) {
 			builder.header("Cookie", String.join("; ", cookies));
 		}

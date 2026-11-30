@@ -197,6 +197,81 @@ class TargetGatewayTests {
 		assertThat(lee.platform("GET", "/api/labs/" + id + "/target-location", null).statusCode()).isEqualTo(404);
 	}
 
+	/**
+	 * 쉬던 연결이 끊긴 뒤의 POST(로그인, form 제출)도 넘어간다. port-forward 터널은 공격 대상 앱이 쉬던 연결을 닫아도
+	 * gateway 쪽 연결을 닫지 않아서, 재사용한 연결로 보낸 요청이 응답 없이 끊긴다. JDK HttpClient는 이때 GET만 다시 보낸다.
+	 * 가짜 앱은 연결마다 첫 요청에만 응답하고, 같은 연결로 온 다음 요청은 읽고 그냥 닫는다
+	 */
+	@Test
+	void postOnStaleConnectionIsRetried() throws Exception {
+		try (ServerSocket server = new ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress())) {
+			Thread.ofVirtual().start(() -> {
+				while (!server.isClosed()) {
+					try {
+						java.net.Socket socket = server.accept();
+						Thread.ofVirtual().start(() -> serveOnce(socket));
+					}
+					catch (IOException e) {
+						return;
+					}
+				}
+			});
+			TestBrowser kim = login("kim");
+			long id = readySession("kim");
+			((FakeLabCluster) labCluster).setTargetPort(id, server.getLocalPort());
+
+			assertThat(target(kim, "GET", "/login", null).statusCode()).isEqualTo(200);
+			HttpResponse<String> post = target(kim, "POST", "/login", "username=guest&password=guest1234");
+
+			assertThat(post.statusCode()).isEqualTo(200);
+			assertThat(post.body()).isEqualTo("POST /login username=guest&password=guest1234");
+		}
+	}
+
+	/** 첫 요청에 응답하고 연결을 열어 둔다. 같은 연결의 다음 요청은 읽고 응답 없이 닫는다 */
+	private static void serveOnce(java.net.Socket socket) {
+		try (socket) {
+			var in = new java.io.BufferedInputStream(socket.getInputStream());
+			String request = readRequest(in);
+			// 실제 앱처럼 요청이 Connection: close면 close로 답한다
+			boolean close = request.endsWith(" [close]");
+			byte[] body = request.replace(" [close]", "").getBytes(StandardCharsets.UTF_8);
+			socket.getOutputStream()
+				.write(("HTTP/1.1 200 OK\r\nContent-Length: " + body.length + "\r\nConnection: "
+						+ (close ? "close" : "keep-alive") + "\r\n\r\n")
+					.getBytes(StandardCharsets.US_ASCII));
+			socket.getOutputStream().write(body);
+			socket.getOutputStream().flush();
+			readRequest(in);
+		}
+		catch (IOException e) {
+			// 끊긴 연결
+		}
+	}
+
+	/** 요청 줄과 본문을 "메서드 경로 본문"으로 */
+	private static String readRequest(java.io.BufferedInputStream in) throws IOException {
+		StringBuilder head = new StringBuilder();
+		while (!head.toString().endsWith("\r\n\r\n")) {
+			int b = in.read();
+			if (b < 0) {
+				throw new IOException("closed");
+			}
+			head.append((char) b);
+		}
+		String[] lines = head.toString().split("\r\n");
+		int length = 0;
+		for (String line : lines) {
+			if (line.toLowerCase(java.util.Locale.ROOT).startsWith("content-length:")) {
+				length = Integer.parseInt(line.substring(15).strip());
+			}
+		}
+		boolean close = java.util.Arrays.stream(lines).anyMatch(line -> line.equalsIgnoreCase("connection: close"));
+		String body = new String(in.readNBytes(length), StandardCharsets.UTF_8);
+		String[] start = lines[0].split(" ");
+		return start[0] + " " + start[1] + (body.isEmpty() ? "" : " " + body) + (close ? " [close]" : "");
+	}
+
 	@Test
 	void forwardsPathQueryMethodBodyAndBrowserHost() throws Exception {
 		TestBrowser kim = login("kim");
