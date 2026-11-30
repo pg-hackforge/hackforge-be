@@ -1,0 +1,40 @@
+# Release를 publish하면 그 tag의 백엔드 jar를 Release 파일로 올린다(hackforge-docs ADR 039).
+# 운영 서버의 배포 스크립트가 이 파일을 받는다. 이미 publish한 Release는 수동 실행(tag 입력)으로 다시 올린다
+name: release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'tag (예: v1.0.1)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  jar:
+    if: github.repository_owner == 'pg-hackforge'
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v5
+      # 테스트는 main CI에서 이미 돌았다. tag와 build.gradle version이 다르면 멈춘다(ADR 037)
+      - run: |
+          version=$(./gradlew -q properties --property version | awk '/^version:/{print $2}')
+          [ "v$version" = "$TAG" ] || { echo "::error::build.gradle version($version)이 tag($TAG)와 다름"; exit 1; }
+          ./gradlew bootJar
+          cp "build/libs/hackforge-$version.jar" "hackforge-be-$TAG.jar"
+          sha256sum "hackforge-be-$TAG.jar" > "hackforge-be-$TAG.jar.sha256"
+          gh release upload "$TAG" "hackforge-be-$TAG.jar" "hackforge-be-$TAG.jar.sha256" --clobber
