@@ -75,6 +75,8 @@ public class LabSessionService {
 
 	private final UserRepository userRepository;
 
+	private final TargetLocations targetLocations;
+
 	/** 세션 목록 한 페이지 크기(문제 목록과 같음) */
 	public static final int PAGE_SIZE = 20;
 
@@ -267,6 +269,11 @@ public class LabSessionService {
 		if (lab.getStatus() != LabStatus.READY) {
 			throw new ApiException(ErrorCode.LAB_NOT_READY);
 		}
+	}
+
+	/** 공격 대상 iframe 안의 마지막 이동 경로(ADR 035). 주인만 보고, 기록이 없으면 비어 있다 */
+	public Optional<TargetLocations.TargetLocation> getTargetLocation(long id, long userId) {
+		return targetLocations.latest(getLab(id, userId).getId());
 	}
 
 	/** 남의 세션도 없는 세션과 같은 404. 존재 여부를 노출하지 않는다 */

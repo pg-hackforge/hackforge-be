@@ -12,6 +12,7 @@ import com.popogonry.hackforge.labsession.cluster.LabCluster;
 import com.popogonry.hackforge.labsession.cluster.LabProperties;
 import com.popogonry.hackforge.labsession.service.ActivityTracker;
 import com.popogonry.hackforge.labsession.service.LabSessionService;
+import com.popogonry.hackforge.labsession.service.TargetLocations;
 
 /**
  * 공격 대상 gateway(ADR 022). 플랫폼 포트와 별도로 공격 대상 포트를 열고, 그 포트로 온 요청은 filter가 모두 공격 대상으로 넘긴다.
@@ -38,10 +39,12 @@ class TargetGatewayConfig {
 	 */
 	@Bean
 	FilterRegistrationBean<TargetGatewayFilter> targetGatewayFilter(LabProperties labProperties,
-			LabSessionService labSessionService, ActivityTracker activityTracker, LabCluster labCluster) {
+			LabSessionService labSessionService, ActivityTracker activityTracker, LabCluster labCluster,
+			TargetLocations targetLocations) {
 		TargetProxy targetProxy = new TargetProxy(labProperties);
 		FilterRegistrationBean<TargetGatewayFilter> registration = new FilterRegistrationBean<>(
-				new TargetGatewayFilter(labProperties, labSessionService, activityTracker, labCluster, targetProxy));
+				new TargetGatewayFilter(labProperties, labSessionService, activityTracker, labCluster, targetProxy,
+						targetLocations));
 		registration.setOrder(SessionRepositoryFilter.DEFAULT_ORDER + 1);
 		return registration;
 	}

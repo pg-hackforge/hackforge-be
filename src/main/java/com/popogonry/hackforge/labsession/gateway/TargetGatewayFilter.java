@@ -21,6 +21,7 @@ import com.popogonry.hackforge.labsession.domain.LabSession;
 import com.popogonry.hackforge.labsession.domain.LabStatus;
 import com.popogonry.hackforge.labsession.service.ActivityTracker;
 import com.popogonry.hackforge.labsession.service.LabSessionService;
+import com.popogonry.hackforge.labsession.service.TargetLocations;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,6 +44,8 @@ class TargetGatewayFilter extends OncePerRequestFilter {
 
 	private final TargetProxy targetProxy;
 
+	private final TargetLocations targetLocations;
+
 	@Override
 	protected boolean shouldNotFilter(HttpServletRequest request) {
 		return labProperties.targetPort() <= 0 || request.getLocalPort() != labProperties.targetPort();
@@ -64,6 +67,9 @@ class TargetGatewayFilter extends OncePerRequestFilter {
 		}
 		long sessionId = session.get().getId();
 		activityTracker.record(sessionId);
+		if (isIframeNavigation(request)) {
+			targetLocations.record(sessionId, pathAndQuery(request));
+		}
 		int port;
 		try {
 			port = labCluster.targetPort(sessionId);
@@ -74,6 +80,20 @@ class TargetGatewayFilter extends OncePerRequestFilter {
 			return;
 		}
 		targetProxy.forward(request, response, sessionId, port);
+	}
+
+	/**
+	 * 실습 화면 iframe 안의 페이지 이동인지(ADR 035). 브라우저가 붙이는 Fetch Metadata로 본다.
+	 * 새 탭으로 연 이동({@code document})과 이미지·스크립트 같은 하위 요청은 아니다
+	 */
+	private static boolean isIframeNavigation(HttpServletRequest request) {
+		return "iframe".equals(request.getHeader("Sec-Fetch-Dest"))
+				&& "navigate".equals(request.getHeader("Sec-Fetch-Mode"));
+	}
+
+	private static String pathAndQuery(HttpServletRequest request) {
+		String query = request.getQueryString();
+		return query == null ? request.getRequestURI() : request.getRequestURI() + "?" + query;
 	}
 
 	/** 새 세션을 만들지 않는다. 로그인하지 않았으면 비어 있다 */
