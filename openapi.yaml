@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Hackforge API
-  version: 0.13.0
+  version: 0.14.0
   description: >-
     hackforge-be와 hackforge-fe 사이의 API spec.
     API를 바꿀 때는 구현보다 이 파일을 먼저 PR로 올려 합의한다.
@@ -713,6 +713,37 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/CsrfRejected'
+        '404':
+          $ref: '#/components/responses/LabNotFound'
+  /api/labs/{id}/target-location:
+    get:
+      tags: [lab]
+      summary: 공격 대상의 현재 경로
+      description: >-
+        실습 화면 주소창에 보여 줄 공격 대상의 현재 경로(hackforge-docs ADR 035). gateway가 공격 대상 요청 중
+        iframe 안의 페이지 이동(`Sec-Fetch-Dest: iframe`, `Sec-Fetch-Mode: navigate`)의 경로와 질의 문자열을 세션별로
+        마지막 하나만 기억한다. 메서드와 상관없이 기록하므로 form 제출과 redirect 뒤의 최종 경로가 남는다.
+        새 탭으로 연 이동과 하위 요청(이미지, 스크립트)은 기록하지 않는다. fe는 iframe의 `load` 때마다 부른다.
+        기록은 백엔드 메모리에만 있어서, 아직 이동이 없거나 백엔드를 다시 띄웠거나 세션이 끝났으면 204다.
+        이 요청은 활동으로 집계하지 않는다
+      operationId: getTargetLocation
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/LabSessionId'
+      responses:
+        '200':
+          description: 마지막 이동 경로
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetLocationResponse'
+        '204':
+          description: 기록 없음
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/LabNotFound'
   /api/labs/{id}/terminal:
@@ -2256,6 +2287,18 @@ components:
         `STARTING` 서비스 시작과 상태 확인.
         서버가 몇 초 주기로 갱신하므로 실제 진행보다 조금 늦을 수 있다
       enum: [SPACE, CONTAINER, LOADING, STARTING]
+    TargetLocationResponse:
+      type: object
+      required: [path, at]
+      properties:
+        path:
+          description: '`/`로 시작하는 경로와 질의 문자열(예: `/memos/1?x=1`). 최대 2000자'
+          type: string
+          maxLength: 2000
+        at:
+          description: 이 경로로 이동한 시각
+          type: string
+          format: date-time
     LabSessionResponse:
       type: object
       required: [id, challengeId, challengeTitle, status, prepStep, retrying, targetUrl, stage, attackSkipped,
