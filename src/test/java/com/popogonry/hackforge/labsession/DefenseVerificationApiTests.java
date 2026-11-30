@@ -177,7 +177,7 @@ class DefenseVerificationApiTests {
 			.andExpect(jsonPath("$.completedAt").value(notNullValue()))
 			.andExpect(jsonPath("$.defenseAttempts").value(1))
 			.andExpect(jsonPath("$.maxDefenseAttempts").value(2))
-			.andExpect(jsonPath("$.solutionAvailable").value(false))
+			.andExpect(jsonPath("$.solutionAvailable").value(true))
 			.andExpect(jsonPath("$.solutionViewedAt").value(nullValue()));
 	}
 
@@ -280,6 +280,22 @@ class DefenseVerificationApiTests {
 			.andExpect(jsonPath("$.status").value("PASS"))
 			.andExpect(jsonPath("$.afterSolution").value(true));
 		kim.get("/api/labs/" + id).andExpect(jsonPath("$.defenseAttempts").value(3));
+	}
+
+	/** 최대 횟수만큼 실패하지 않았어도 실습을 완료하면 해답을 열 수 있다(ADR 036) */
+	@Test
+	void solutionOpensAfterCompletion() throws Exception {
+		ApiClient kim = login("kim");
+		long id = session("kim", "READY", "DEFENSE");
+		scripts(blocked(), works());
+
+		requestDefense(kim, id);
+		kim.get("/api/labs/" + id)
+			.andExpect(jsonPath("$.defenseAttempts").value(1))
+			.andExpect(jsonPath("$.solutionAvailable").value(true));
+		kim.post("/api/labs/" + id + "/solution", null)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.content").value("해답"));
 	}
 
 	/** 요청할 때까지 공개한 방어 힌트 수를 남긴다 */
