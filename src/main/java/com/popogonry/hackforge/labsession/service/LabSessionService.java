@@ -194,9 +194,9 @@ public class LabSessionService {
 				List.of(VerificationStatus.PASS, VerificationStatus.FAIL));
 	}
 
-	/** 방어 검증 FAIL이 문제의 최대 시도 횟수만큼 쌓였으면 해답을 열 수 있다(ADR 025) */
+	/** 실습을 완료했거나(ADR 036) 방어 검증 FAIL이 문제의 최대 시도 횟수만큼 쌓였으면 해답을 열 수 있다(ADR 025) */
 	public boolean isSolutionAvailable(LabSession lab) {
-		return verificationRepository.countBySessionIdAndTypeAndStatusIn(lab.getId(), VerificationType.DEFENSE,
+		return lab.getCompletedAt() != null || verificationRepository.countBySessionIdAndTypeAndStatusIn(lab.getId(), VerificationType.DEFENSE,
 				List.of(VerificationStatus.FAIL)) >= lab.getChallenge().getMaxDefenseAttempts();
 	}
 

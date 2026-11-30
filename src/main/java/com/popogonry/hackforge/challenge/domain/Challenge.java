@@ -53,7 +53,7 @@ public class Challenge {
 
 	private String functionalTest;
 
-	/** 해답(Markdown). 방어 검증 FAIL이 {@link #maxDefenseAttempts}만큼 쌓이면 열 수 있다(ADR 025) */
+	/** 해답(Markdown). 방어 검증 FAIL이 {@link #maxDefenseAttempts}만큼 쌓이거나 실습을 완료하면 열 수 있다(ADR 025, ADR 036) */
 	private String solution;
 
 	private Short maxDefenseAttempts;
