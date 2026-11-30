@@ -17,7 +17,8 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * {@code kubectl port-forward}처럼 백엔드 안 {@code 127.0.0.1}의 빈 포트를 열고, 들어온 TCP 연결마다 port-forward를 하나씩 열어
- * Pod 안 포트와 잇는다(ADR 022). 연결은 받은 쪽이 닫을 때까지 유지되므로 HTTP keep-alive 연결이 port-forward를 재사용한다.
+ * Pod 안 포트와 잇는다(ADR 022). port-forward는 Pod 안 앱이 연결을 닫아도 전하지 않으므로, 연결은 gateway가 닫을 때 끝난다.
+ * gateway는 요청마다 {@code Connection: close}로 새 연결을 쓴다(쉬던 연결의 재사용 문제, {@code TargetProxy}).
  */
 @Slf4j
 final class TargetTunnel implements Closeable {
