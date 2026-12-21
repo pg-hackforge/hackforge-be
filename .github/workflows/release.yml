@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   jar:
-    if: github.repository_owner == 'pg-hackforge'
+    if: github.repository_owner == 'suhodang'
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
